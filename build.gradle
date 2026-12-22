@@ -11,239 +11,211 @@ plugins {
     id 'base'
 }
 
+// Define file paths as file objects for better dependency tracking
 def pythonVenvDirName = "venv"
-def pythonVenvDir = "$projectDir/$pythonVenvDirName"
+def pythonVenvDir = file(pythonVenvDirName)
+def pythonExecutable = file("${pythonVenvDir}/bin/python")
+def pipExecutable = file("${pythonVenvDir}/bin/pip")
 def yamlExtension = ".yaml"
 def jsonExtension = ".json"
 def pythonExtension = ".py"
 def markdownExtension = ".md"
 def pdfExtension = ".pdf"
+def loadedSchemaFileName = "loadedSchema"
+def loadedSchemaBuildPath = layout.buildDirectory.file("${loadedSchemaFileName}${yamlExtension}")
 def unifiedSchemaFileName = "unifiedSchema"
-def unifiedSchemaSrcDirPath = "$projectDir/packages/initial-boundary-value-problem-schema"
-def unifiedSchemaBuildPath = "$buildDir/$unifiedSchemaFileName$yamlExtension"
+def unifiedSchemaSrcDir = file("packages/initial-boundary-value-problem-schema")
+def unifiedSchemaBuildPath = layout.buildDirectory.file("${unifiedSchemaFileName}${yamlExtension}")
 def modelDirName = "model"
-def modelEquationsDirName = "$modelDirName/equations"
-def modelEquationsSrcDir = "$projectDir/$modelEquationsDirName"
-def modelEquationsBuildDir = "$buildDir/$modelEquationsDirName"
-def modelExamplesDirName = "$modelDirName/examples"
-def modelExamplesSrcDir = "$projectDir/$modelExamplesDirName"
-def modelExamplesBuildDir = "$buildDir/$modelExamplesDirName"
+def modelEquationsDirName = "${modelDirName}/equations"
+def modelEquationsSrcDir = file(modelEquationsDirName)
+def modelEquationsBuildDir = layout.buildDirectory.dir(modelEquationsDirName)
+def modelExamplesDirName = "${modelDirName}/examples"
+def modelExamplesSrcDir = file(modelExamplesDirName)
+def modelExamplesBuildDir = layout.buildDirectory.dir(modelExamplesDirName)
+def linkmlValidateBin = file("${pythonVenvDir}/bin/linkml-validate")
 def importsMergerTemplateFileName = "merge_imports.py.njk"
 def solveForEquationsTemplateFileName = "solve_for_equations.py.njk"
 def analyticalModelTemplateFileName = "run_analysis.py.njk"
 def viewsDirName = "views"
-def queryDirName = "$viewsDirName/queries"
-def mergedImportsModelBuildDir = "$buildDir/$queryDirName/mergedImports"
-def solvedEquationsModelBuildDir = "$buildDir/$queryDirName/solvedEquations"
+def queryDirName = "${viewsDirName}/queries"
+def mergedImportsModelBuildDir = layout.buildDirectory.dir("${queryDirName}/mergedImports")
+def solvedEquationsModelBuildDir = layout.buildDirectory.dir("${queryDirName}/solvedEquations")
 def analyticalModelBuildDirName = "analysis"
-def analyticalModelBuildDir = "$buildDir/$queryDirName/$analyticalModelBuildDirName"
-def querySrcDir = "$projectDir/$queryDirName"
-def resultsBuildDirName = "$analyticalModelBuildDirName/results"
-def resultsBuildDir = "$buildDir/$queryDirName/$resultsBuildDirName"
+def analyticalModelBuildDir = layout.buildDirectory.dir("${queryDirName}/${analyticalModelBuildDirName}")
+def querySrcDir = file(queryDirName)
+def resultsBuildDirName = "${analyticalModelBuildDirName}/results"
+def resultsBuildDir = layout.buildDirectory.dir("${queryDirName}/${resultsBuildDirName}")
 def reportTemplateFileName = "analysis_report.md.njk"
-def reportTemplateDir = "$projectDir/$viewsDirName"
-def reportTemplatePath = "$reportTemplateDir/$reportTemplateFileName"
-def reportsBuildDirName = "$viewsDirName/reports"
-def reportsBuildDir = "$buildDir/$reportsBuildDirName"
-def mystBuildDir = "$reportsBuildDir"
+def reportTemplateDir = file(viewsDirName)
+def reportTemplatePath = file("${reportTemplateDir}/${reportTemplateFileName}")
+def reportsBuildDirName = "${viewsDirName}/reports"
+def reportsBuildDir = layout.buildDirectory.dir(reportsBuildDirName)
 def webBuildDirName = "$viewsDirName/web"
 def webBuildDir = "$buildDir/$webBuildDirName"
 
-tasks.register('createPythonVenv') {
-    inputs.files(fileTree("$projectDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$pythonVenvDir"))
-    exec {
-         commandLine "python", "-m", "venv", "$pythonVenvDirName"
-    }
+def createPythonVenv = tasks.register('createPythonVenv', Exec) {
+    inputs.files(fileTree(projectDir))
+    outputs.dir(pythonVenvDir)
+    outputs.files(pipExecutable)
+    commandLine "python", "-m", "venv", pythonVenvDirName
 }
 
-tasks.register('installPythonDependencies') {
-    dependsOn(createPythonVenv)
-    inputs.files(fileTree("$projectDir/requirements.txt"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$pythonVenvDir"))
-    exec {
-         commandLine "$projectDir/venv/bin/python", "$projectDir/venv/bin/pip", "install", "-r", "$projectDir/requirements.txt"
-    }
+def installPythonDependencies = tasks.register('installPythonDependencies', Exec) {
+    inputs.files(createPythonVenv)
+    inputs.file(file("requirements.txt"))
+    outputs.files(linkmlValidateBin)
+    commandLine "${ pipExecutable }", "install", "-r", "requirements.txt"
 }
 
-tasks.register('loadUnifiedSchemaAsYaml', Exec) {
-    inputs.files(fileTree("$unifiedSchemaSrcDirPath"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$buildDir"))
-    commandLine "bash", "-c", "npm exec -- yds-load $unifiedSchemaSrcDirPath > $unifiedSchemaBuildPath"
+def loadUnifiedSchemaAsYaml = tasks.register('loadUnifiedSchemaAsYaml', Exec) {
+    inputs.files(fileTree(unifiedSchemaSrcDir))
+    outputs.file(loadedSchemaBuildPath)
+    commandLine "bash", "-c", "npm exec -- yds-load ${unifiedSchemaSrcDir} > ${loadedSchemaBuildPath.get()}"
 }
 
-tasks.register('buildUnifiedSchema', Exec) {
-//    dependsOn(loadUnifiedSchema)
-    dependsOn(loadUnifiedSchemaAsYaml)
-    inputs.files(fileTree("$unifiedSchemaBuildPath"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$buildDir"))
-    commandLine "bash", "-c", "gen-yaml $unifiedSchemaBuildPath --mergeimports"
+def buildUnifiedSchema = tasks.register('buildUnifiedSchema', Exec) {
+    inputs.files(loadUnifiedSchemaAsYaml)
+    outputs.file(unifiedSchemaBuildPath)
+    commandLine "bash", "-c", "gen-yaml ${loadedSchemaBuildPath.get()} > ${unifiedSchemaBuildPath.get()}"
 }
 
-tasks.register('cleanupUnifiedSchema', Exec) {
-    dependsOn(buildUnifiedSchema)
-    inputs.files(fileTree("$unifiedSchemaBuildPath"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$buildDir"))
-    commandLine "yq", "-i", "del(.imports)", "$unifiedSchemaBuildPath"
+def cleanupUnifiedSchema = tasks.register('cleanupUnifiedSchema', Exec) {
+    inputs.files(buildUnifiedSchema)
+    outputs.file(unifiedSchemaBuildPath)
+    commandLine "yq", "-i", "del(.imports)", unifiedSchemaBuildPath.get()
 }
 
-tasks.register('loadModelExamples') {
-    dependsOn(cleanupUnifiedSchema)
-    inputs.files(fileTree("$modelExamplesSrcDir"))
-    .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$modelExamplesBuildDir"))
+def loadModelExamples = tasks.register('loadModelExamples') {
+    inputs.files(cleanupUnifiedSchema)
+    outputs.dir(modelExamplesBuildDir)
     doLast {
         new File("$modelExamplesSrcDir").eachDir { methodDir ->
             new File("$methodDir").eachDir { exampleDir -> 
                 exec {
-                    commandLine "bash", "-c", "mkdir $modelExamplesBuildDir/$exampleDir.name && npm exec -- yds-load $methodDir/$exampleDir.name > $modelExamplesBuildDir/$exampleDir.name/_this.yaml"
+                    commandLine "bash", "-c", "mkdir -p ${modelExamplesBuildDir.get()}/$exampleDir.name && npm exec -- yds-load $methodDir/$exampleDir.name > ${modelExamplesBuildDir.get()}/$exampleDir.name/_this.yaml"
                 }
             }
         }
     }
 }
 
-tasks.register('validateModelExamples') {
-    dependsOn(loadModelExamples)
-    inputs.files(fileTree("$modelExamplesBuildDir"))
-    .withPathSensitivity(PathSensitivity.ABSOLUTE)
+def validateModelExamples = tasks.register('validateModelExamples') {
+    inputs.files(loadModelExamples)
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                commandLine "linkml-validate", "-s", "$unifiedSchemaBuildPath", "--target-class", "InitialBoundaryValueProblem", "$exampleDir/_this.yaml"
+                commandLine "${linkmlValidateBin}", "-s", "${unifiedSchemaBuildPath.get()}", "--target-class", "InitialBoundaryValueProblem", "$exampleDir/_this.yaml"
             }
         }
     }
 }
 
-tasks.register('buildImportsMerger') {
-    dependsOn(validateModelExamples)
-    inputs.files(fileTree("$modelExamplesBuildDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$mergedImportsModelBuildDir"))
+def buildImportsMerger = tasks.register('buildImportsMerger') {
+    inputs.files(validateModelExamples)
+    outputs.dir(mergedImportsModelBuildDir)
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                commandLine "bash", "-c", "npm exec -- nunjucks -d $exampleDir/_this.yaml $querySrcDir/$importsMergerTemplateFileName > $mergedImportsModelBuildDir/$exampleDir.name$pythonExtension"
+                commandLine "bash", "-c", "npm exec -- nunjucks -d $exampleDir/_this.yaml $querySrcDir/$importsMergerTemplateFileName > ${mergedImportsModelBuildDir.get()}/$exampleDir.name$pythonExtension"
             }
         }
     }
 }
 
-tasks.register('buildModelExamplesWithMergedImports') {
-    dependsOn(buildImportsMerger)
-    inputs.files(fileTree("$mergedImportsModelBuildDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$mergedImportsModelBuildDir"))
+def buildModelExamplesWithMergedImports = tasks.register('buildModelExamplesWithMergedImports') {
+    inputs.files(buildImportsMerger)
+    outputs.dir(mergedImportsModelBuildDir)
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                commandLine "bash", "-c", "./venv/bin/python $mergedImportsModelBuildDir/$exampleDir.name$pythonExtension > $mergedImportsModelBuildDir/$exampleDir.name$yamlExtension"
+                commandLine "bash", "-c", "${pythonExecutable} ${mergedImportsModelBuildDir.get()}/$exampleDir.name$pythonExtension > ${mergedImportsModelBuildDir.get()}/$exampleDir.name$yamlExtension"
             }
         }
     }
 }
 
-tasks.register('buildEquationsSolver') {
-    dependsOn(buildModelExamplesWithMergedImports)
-    inputs.files(fileTree("$mergedImportsModelBuildDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$solvedEquationsModelBuildDir"))
+def buildEquationsSolver = tasks.register('buildEquationsSolver') {
+    inputs.files(buildModelExamplesWithMergedImports)
+    outputs.dir(solvedEquationsModelBuildDir)
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                commandLine "bash", "-c", "npm exec -- nunjucks -d $mergedImportsModelBuildDir/$exampleDir.name$yamlExtension $querySrcDir/$solveForEquationsTemplateFileName > $solvedEquationsModelBuildDir/$exampleDir.name$pythonExtension"
+                commandLine "bash", "-c", "npm exec -- nunjucks -d ${mergedImportsModelBuildDir.get()}/$exampleDir.name$yamlExtension $querySrcDir/$solveForEquationsTemplateFileName > ${solvedEquationsModelBuildDir.get()}/$exampleDir.name$pythonExtension"
             }
         }
     }
 }
 
-tasks.register('buildModelExamplesWithSolvedEquations') {
-    dependsOn(buildEquationsSolver)
-    inputs.files(fileTree("$solvedEquationsModelBuildDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$solvedEquationsModelBuildDir"))
+def buildModelExamplesWithSolvedEquations = tasks.register('buildModelExamplesWithSolvedEquations') {
+    inputs.files(buildEquationsSolver)
+    outputs.dir(solvedEquationsModelBuildDir)
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                commandLine "bash", "-c", "./venv/bin/python $solvedEquationsModelBuildDir/$exampleDir.name$pythonExtension > $solvedEquationsModelBuildDir/$exampleDir.name$yamlExtension"
+                commandLine "bash", "-c", "${pythonExecutable} ${solvedEquationsModelBuildDir.get()}/$exampleDir.name$pythonExtension > ${solvedEquationsModelBuildDir.get()}/$exampleDir.name$yamlExtension"
             }
         }
     }
 }
 
-tasks.register('buildAnalyticalModelExamples') {
-    dependsOn(buildModelExamplesWithSolvedEquations)
-    inputs.files(fileTree("$modelExamplesBuildDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$resultsBuildDir"))
+def buildAnalyticalModelExamples = tasks.register('buildAnalyticalModelExamples') {
+    inputs.files(buildModelExamplesWithSolvedEquations)
+    outputs.dir(analyticalModelBuildDir)
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                commandLine "bash", "-c", "npm exec -- nunjucks -d $solvedEquationsModelBuildDir/$exampleDir.name$yamlExtension $querySrcDir/$analyticalModelTemplateFileName > $analyticalModelBuildDir/$exampleDir.name$pythonExtension"
+                commandLine "bash", "-c", "npm exec -- nunjucks -d ${solvedEquationsModelBuildDir.get()}/$exampleDir.name$yamlExtension $querySrcDir/$analyticalModelTemplateFileName > ${analyticalModelBuildDir.get()}/$exampleDir.name$pythonExtension"
             }
         }
     }
 }
 
-tasks.register('generateAnalysisResults') {
-    dependsOn(buildAnalyticalModelExamples)
-    inputs.files(fileTree("$resultsBuildDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$resultsBuildDir"))
+def generateAnalysisResults = tasks.register('generateAnalysisResults') {
+    inputs.files(buildAnalyticalModelExamples)
+    outputs.dir(resultsBuildDir)
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                commandLine "bash", "-c", "./venv/bin/python $analyticalModelBuildDir/$exampleDir.name$pythonExtension > $resultsBuildDir/$exampleDir.name$jsonExtension"
+                commandLine "bash", "-c", "${pythonExecutable} ${analyticalModelBuildDir.get()}/$exampleDir.name$pythonExtension > ${resultsBuildDir.get()}/$exampleDir.name$jsonExtension"
             }
         }
     }
 }
 
-tasks.register('generateReports') {
-    dependsOn(generateAnalysisResults)
-    inputs.files(fileTree("$resultsBuildDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(layout.buildDirectory.dir("$reportsBuildDir"))
+def generateReports = tasks.register('generateReports') {
+    inputs.files(generateAnalysisResults)
+    outputs.dir(reportsBuildDir)
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                commandLine "bash", "-c", "npm exec -- nunjucks -d $resultsBuildDir/$exampleDir.name$jsonExtension $reportTemplatePath > $reportsBuildDir/$exampleDir.name$markdownExtension && cat $reportsBuildDir/$exampleDir.name$markdownExtension"
+                commandLine "bash", "-c", "npm exec -- nunjucks -d ${resultsBuildDir.get()}/$exampleDir.name$jsonExtension $reportTemplatePath > ${reportsBuildDir.get()}/$exampleDir.name$markdownExtension && cat ${reportsBuildDir.get()}/$exampleDir.name$markdownExtension"
             }
         }
     }
 }
 
-tasks.register('generateMystBuild') {
-    dependsOn(generateReports)
-    inputs.files(fileTree("$reportsBuildDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
-    outputs.dir(file("$reportsBuildDir"))
+def generateMystBuild = tasks.register('generateMystBuild') {
+    inputs.files(generateReports)
+    outputs.dir(reportsBuildDir)
 
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                workingDir = file("$reportsBuildDir")
-                commandLine "bash", "-c", "myst build --pdf -o $mystBuildDir/$exampleDir.name$pdfExtension $exampleDir.name$markdownExtension"
+                workingDir = reportsBuildDir
+                commandLine "bash", "-c", "myst build --pdf -o ${reportsBuildDir.get()}/$exampleDir.name$pdfExtension $exampleDir.name$markdownExtension"
             }
         }
     }
 }
 
-tasks.register('copyPDFsToWebBuildDir') {
-    dependsOn(generateMystBuild)
-    inputs.files(fileTree("$reportsBuildDir"))
-        .withPathSensitivity(PathSensitivity.ABSOLUTE)
+def copyPDFsToWebBuildDir = tasks.register('copyPDFsToWebBuildDir') {
+    inputs.files(generateMystBuild)
     outputs.dir(layout.buildDirectory.dir("$webBuildDir"))
     doLast {
-        new File("$modelExamplesBuildDir").eachDir { exampleDir ->
+        new File("${modelExamplesBuildDir.get()}").eachDir { exampleDir ->
             exec {
-                commandLine "bash", "-c", "cp $mystBuildDir/$exampleDir.name$pdfExtension $webBuildDir"
+                commandLine "bash", "-c", "cp ${reportsBuildDir.get()}/$exampleDir.name$pdfExtension $webBuildDir"
             }
         }
     }
