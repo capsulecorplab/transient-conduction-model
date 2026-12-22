@@ -20,7 +20,6 @@
     "./packages/@*/*"
   ],
   "dependencies": {
-    "@rse/nunjucks-cli": "1.5.3",
     "yaml-datastore": "^0.1.0-alpha.3"
   },
   "m30pm": {
@@ -34,5 +33,8 @@
     "clean": "./gradlew --offline clean",
     "readme": "nunjucks -d package.json views/README.md.njk > README.md"
   },
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "@rse/nunjucks-cli": "^1.5.3"
+  }
 }
