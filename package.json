@@ -19,9 +19,6 @@
     "./packages/*",
     "./packages/@*/*"
   ],
-  "dependencies": {
-    "yaml-datastore": "^0.1.0-alpha.3"
-  },
   "m30pm": {
     "versionControlTool": "git",
     "buildTool": "gradle",
@@ -35,6 +32,7 @@
   },
   "type": "module",
   "devDependencies": {
-    "@rse/nunjucks-cli": "^1.5.3"
+    "@rse/nunjucks-cli": "^1.5.3",
+    "yaml-datastore": "^0.1.0-alpha.3"
   }
 }
